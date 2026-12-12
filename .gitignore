@@ -1,0 +1,4 @@
+e2e-work/
+bin/
+deploy-gate
+*.log
