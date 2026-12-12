@@ -59,3 +59,22 @@ func TestParseErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestProvenanceRule(t *testing.T) {
+	ok := `{"rules":[{"match":"a","identity_regexp":"x","issuer":"i","provenance":{"source_repo":"https://github.com/o/r"}}]}`
+	p, err := Parse([]byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Rules[0].Provenance.Type(); got != SLSAv1 {
+		t.Fatalf("default type = %q", got)
+	}
+	for name, in := range map[string]string{
+		"empty provenance": `{"rules":[{"match":"a","identity_regexp":"x","issuer":"i","provenance":{}}]}`,
+		"bad ref regexp":   `{"rules":[{"match":"a","identity_regexp":"x","issuer":"i","provenance":{"ref_regexp":"("}}]}`,
+	} {
+		if _, err := Parse([]byte(in)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

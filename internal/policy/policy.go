@@ -10,11 +10,36 @@ import (
 	"strings"
 )
 
+// Provenance says what the signed build provenance of an image must show.
+// The attestation is checked against the same identity and issuer as the image
+// signature, and its subject digest must be the digest of the image.
+type Provenance struct {
+	// PredicateType defaults to the SLSA v1 provenance type.
+	PredicateType string `json:"predicate_type"`
+	// SourceRepo is the repository the build must come from, for example
+	// https://github.com/owner/repo.
+	SourceRepo string `json:"source_repo"`
+	// RefRegexp, if set, must match the git ref the build ran on.
+	RefRegexp string `json:"ref_regexp"`
+}
+
+// SLSAv1 is the predicate type of SLSA v1 build provenance.
+const SLSAv1 = "https://slsa.dev/provenance/v1"
+
+// Type returns the predicate type to ask for.
+func (pv Provenance) Type() string {
+	if pv.PredicateType == "" {
+		return SLSAv1
+	}
+	return pv.PredicateType
+}
+
 // Rule says who must have signed images that start with Match.
 type Rule struct {
-	Match          string `json:"match"`
-	IdentityRegexp string `json:"identity_regexp"`
-	Issuer         string `json:"issuer"`
+	Match          string      `json:"match"`
+	IdentityRegexp string      `json:"identity_regexp"`
+	Issuer         string      `json:"issuer"`
+	Provenance     *Provenance `json:"provenance,omitempty"`
 }
 
 // Policy is the whole policy file.
@@ -56,6 +81,14 @@ func Parse(b []byte) (*Policy, error) {
 		}
 		if _, err := regexp.Compile(r.IdentityRegexp); err != nil {
 			return nil, fmt.Errorf("policy: rule %d identity_regexp: %w", i, err)
+		}
+		if pv := r.Provenance; pv != nil {
+			if pv.SourceRepo == "" && pv.RefRegexp == "" {
+				return nil, fmt.Errorf("policy: rule %d provenance needs source_repo or ref_regexp", i)
+			}
+			if _, err := regexp.Compile(pv.RefRegexp); err != nil {
+				return nil, fmt.Errorf("policy: rule %d provenance ref_regexp: %w", i, err)
+			}
 		}
 	}
 	return &p, nil
