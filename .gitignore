@@ -2,3 +2,4 @@ e2e-work/
 bin/
 /deploy-gate
 /e2e.log
+/e2e-provenance.log
