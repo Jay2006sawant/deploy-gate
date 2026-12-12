@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -47,6 +48,8 @@ type status struct {
 type Handler struct {
 	Policy   *policy.Policy
 	Verifier gate.Verifier
+	// Log, if set, receives one line per admission decision.
+	Log *log.Logger
 
 	mu     sync.Mutex
 	passed map[string]gate.ImageResult
@@ -69,6 +72,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := h.validate(r.Context(), in.Request)
+	h.logf(in.Request, resp)
 	out := review{APIVersion: "admission.k8s.io/v1", Kind: "AdmissionReview", Response: resp}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -103,6 +107,17 @@ func (h *Handler) validate(ctx context.Context, req *request) *response {
 		return resp
 	}
 	return deny(req.UID, message(results))
+}
+
+func (h *Handler) logf(req *request, resp *response) {
+	if h.Log == nil {
+		return
+	}
+	if resp.Allowed {
+		h.Log.Printf("allowed %s %s/%s", req.Operation, req.Namespace, req.Name)
+		return
+	}
+	h.Log.Printf("denied %s %s/%s: %s", req.Operation, req.Namespace, req.Name, resp.Status.Message)
 }
 
 func (h *Handler) cached(img string) (gate.ImageResult, bool) {
