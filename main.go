@@ -31,12 +31,18 @@ flags:
   --cosign PATH    cosign binary (default: cosign from PATH)
   --timeout DUR    time allowed for each signature check (default 90s)
 
+deploy-gate serve --policy policy.json --cert tls.crt --key tls.key [--addr :8443]
+  runs the same checks as a Kubernetes validating admission webhook (POST /validate)
+
 exit status: 0 all checks passed, 1 the gate failed, 2 bad usage or unreadable input
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, gate.Cosign{})) }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, v gate.Verifier) int {
+	if len(args) > 0 && args[0] == "serve" {
+		return serve(args[1:], stderr, v)
+	}
 	if len(args) == 0 || args[0] != "check" {
 		fmt.Fprint(stderr, usage)
 		return 2

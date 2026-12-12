@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,5 +94,28 @@ func TestJSONFormat(t *testing.T) {
 	code, out, _ := do([]string{"check", "--policy", pol, "--format", "json", dir}, "", allow{true})
 	if code != 0 || !strings.Contains(out, `"failed": false`) {
 		t.Fatal(code, out)
+	}
+}
+
+func TestServeNeedsPolicyAndTLS(t *testing.T) {
+	var out, errb bytes.Buffer
+	if got := run([]string{"serve"}, strings.NewReader(""), &out, &errb, allow{}); got != 2 {
+		t.Fatalf("exit %d, want 2", got)
+	}
+	if !strings.Contains(errb.String(), "usage") {
+		t.Fatalf("no usage in %q", errb.String())
+	}
+	errb.Reset()
+	if got := run([]string{"serve", "--policy", "/nonexistent", "--cert", "c", "--key", "k"}, strings.NewReader(""), &out, &errb, allow{}); got != 2 {
+		t.Fatalf("exit %d, want 2 for an unreadable policy", got)
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	srv := newServer(":0", http.NotFoundHandler())
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != 200 || rec.Body.String() != "ok\n" {
+		t.Fatalf("%d %q", rec.Code, rec.Body.String())
 	}
 }
