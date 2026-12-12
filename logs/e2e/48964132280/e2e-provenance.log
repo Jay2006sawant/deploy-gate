@@ -1,0 +1,44 @@
+{"rules":[{"match":"ghcr.io/jay2006sawant/deploy-gate-demo","identity_regexp":"^https://github.com/Jay2006sawant/deploy-gate/\\.github/workflows/e2e\\.yml@.*$","issuer":"https://token.actions.githubusercontent.com","provenance":{"source_repo":"https://github.com/Jay2006sawant/deploy-gate","ref_regexp":"^refs/heads/.*$"}}]}
+##### provenance cases
+=== signed image with provenance from the right repo and a branch passes (want exit 0)
+deploy-gate: 1 images, 1 passed, 0 allowed, 0 failed
+
+PASS    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:d3f893564c919418fa7de30d0374a3389d835492b6fbbc2c81514d2d2155b2cc
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/p-good/pod.yaml:4
+        digest    pass: pinned by sha256 digest
+        signature pass: signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\.github/workflows/e2e\.yml@.*$
+        provenance pass: built from the repository and ref the policy requires
+exit=0
+PASS: signed image with provenance from the right repo and a branch passes
+=== provenance from a different repository is refused (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:d3f893564c919418fa7de30d0374a3389d835492b6fbbc2c81514d2d2155b2cc
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/p-good/pod.yaml:4
+        digest    pass: pinned by sha256 digest
+        signature pass: signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\.github/workflows/e2e\.yml@.*$
+        provenance fail: built from "https://github.com/Jay2006sawant/deploy-gate", policy wants "https://github.com/someone-else/other"
+exit=1
+PASS: provenance from a different repository is refused
+=== provenance built on a branch is refused when only tags are allowed (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:d3f893564c919418fa7de30d0374a3389d835492b6fbbc2c81514d2d2155b2cc
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/p-good/pod.yaml:4
+        digest    pass: pinned by sha256 digest
+        signature pass: signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\.github/workflows/e2e\.yml@.*$
+        provenance fail: built on ref "refs/heads/main", which the policy does not allow
+exit=1
+PASS: provenance built on a branch is refused when only tags are allowed
+=== signed image with no provenance attestation is refused (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:71724b11614f502873c7fafc2616a973d75d65aeb3220e9f157a227715b10197
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/p-noprov/pod.yaml:4
+        digest    pass: pinned by sha256 digest
+        signature pass: signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\.github/workflows/e2e\.yml@.*$
+        provenance fail: Error: none of the attestations matched the predicate type: https://slsa.dev/provenance/v1, found: https://sigstore.dev/cosign/sign/v1 | error during command execution: none of the attestations matched the predicate type: https://slsa.dev/provenance/v1, found: https://sigstore.dev/cosign/sign/v1
+exit=1
+PASS: signed image with no provenance attestation is refused
+##### summary
+failures: 0

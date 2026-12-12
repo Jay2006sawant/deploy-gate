@@ -1,0 +1,57 @@
+##### 1. build the webhook image and load it into kind
+##### 2. TLS, policy and registry credentials
+namespace/deploy-gate created
+secret/deploy-gate-tls created
+configmap/deploy-gate-policy created
+secret/registry-config created
+##### 3. install the webhook
+Warning: resource namespaces/deploy-gate is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+namespace/deploy-gate configured
+deployment.apps/deploy-gate created
+service/deploy-gate created
+validatingwebhookconfiguration.admissionregistration.k8s.io/deploy-gate created
+Waiting for deployment "deploy-gate" rollout to finish: 0 of 1 updated replicas are available...
+deployment "deploy-gate" successfully rolled out
+PASS: webhook is running
+##### 4. an enforced namespace and one that is not
+namespace/enforced created
+namespace/enforced labeled
+##### 5. cases
+=== signed pinned pod is admitted
+Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "images.deploy-gate.dev": failed to call webhook: Post "https://deploy-gate.deploy-gate.svc:443/validate?timeout=30s": dial tcp 10.96.56.127:443: connect: connection refused
+FAIL: signed pinned pod is admitted (exit 1, wanted 0, looking for '')
+=== pinned but unsigned pod is refused
+Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "images.deploy-gate.dev": failed to call webhook: Post "https://deploy-gate.deploy-gate.svc:443/validate?timeout=30s": dial tcp 10.96.56.127:443: connect: connection refused
+FAIL: pinned but unsigned pod is refused (exit 1, wanted 1, looking for 'deploy-gate refused')
+=== tag-only pod is refused
+Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "images.deploy-gate.dev": failed to call webhook: Post "https://deploy-gate.deploy-gate.svc:443/validate?timeout=30s": dial tcp 10.96.56.127:443: connect: connection refused
+FAIL: tag-only pod is refused (exit 1, wanted 1, looking for 'pin the image by digest')
+=== pod from an image with no rule is refused
+Error from server: error when creating "STDIN": admission webhook "images.deploy-gate.dev" denied the request: deploy-gate refused: quay.io/other/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (signature: no policy rule covers this image)
+PASS: pod from an image with no rule is refused
+=== unsigned Deployment is refused at apply
+Error from server: error when creating "STDIN": admission webhook "images.deploy-gate.dev" denied the request: deploy-gate refused: ghcr.io/jay2006sawant/deploy-gate-demo@sha256:3b073812d78434f2046f997f8ddd5bfbefcce232c141a4c3c0f91661934ea0fa (signature: Error: no signatures found | error during command execution: no signatures found)
+PASS: unsigned Deployment is refused at apply
+=== signed Deployment is admitted
+deployment.apps/ok created
+PASS: signed Deployment is admitted
+=== unsigned pod in an unlabelled namespace is not checked
+pod/unchecked created
+PASS: unsigned pod in an unlabelled namespace is not checked
+##### 6. what actually runs
+Error from server (NotFound): pods "good" not found
+FAIL: the admitted pod never became Ready
+Waiting for deployment "ok" rollout to finish: 0 of 1 updated replicas are available...
+deployment "ok" successfully rolled out
+PASS: the admitted Deployment rolled out
+PASS: no refused pod exists
+PASS: the refused Deployment does not exist
+##### 7. failure mode: webhook down, failurePolicy Fail
+=== pod creation fails closed while the webhook is down
+Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "images.deploy-gate.dev": failed to call webhook: Post "https://deploy-gate.deploy-gate.svc:443/validate?timeout=30s": dial tcp 10.96.56.127:443: connect: connection refused
+PASS: pod creation fails closed while the webhook is down
+PASS: webhook came back
+##### 8. webhook log
+deploy-gate: 2026/12/12 10:40:17 listening on :8443
+##### summary
+failures: 4
