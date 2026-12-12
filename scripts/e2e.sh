@@ -33,12 +33,15 @@ GATE=$W/deploy-gate
 echo "##### 1. build and push two demo images"
 docker build -q --build-arg VARIANT=signed   --build-arg SOURCE="https://github.com/$GITHUB_REPOSITORY" -t "$IMG:signed"   testdata/demo >/dev/null && docker push -q "$IMG:signed"   >/dev/null
 docker build -q --build-arg VARIANT=unsigned --build-arg SOURCE="https://github.com/$GITHUB_REPOSITORY" -t "$IMG:unsigned" testdata/demo >/dev/null && docker push -q "$IMG:unsigned" >/dev/null
-SIGNED=$IMG@$(digest_of "$IMG:signed"); UNSIGNED=$IMG@$(digest_of "$IMG:unsigned")
+docker build -q --build-arg VARIANT=noprov --build-arg SOURCE="https://github.com/$GITHUB_REPOSITORY" -t "$IMG:noprov" testdata/demo >/dev/null && docker push -q "$IMG:noprov" >/dev/null
+SIGNED=$IMG@$(digest_of "$IMG:signed"); UNSIGNED=$IMG@$(digest_of "$IMG:unsigned"); NOPROV=$IMG@$(digest_of "$IMG:noprov")
+echo "$IMG" > "$W/image.name"; digest_of "$IMG:signed" > "$W/signed.digest"; echo "$SIGNED" > "$W/signed.ref"; echo "$NOPROV" > "$W/noprov.ref"
 echo "signed image:   $SIGNED"; echo "unsigned image: $UNSIGNED"
 [ "$SIGNED" != "$UNSIGNED" ] || { echo "the two images have the same digest"; exit 1; }
 
-echo "##### 2. sign one of them, keyless"
+echo "##### 2. sign two of them, keyless"
 cosign sign --yes "$SIGNED" 2>&1 | tail -3
+cosign sign --yes "$NOPROV" 2>&1 | tail -3
 
 echo "##### 3. policies and manifests"
 ISSUER=https://token.actions.githubusercontent.com
