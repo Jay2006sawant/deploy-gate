@@ -1,0 +1,76 @@
+# Admission webhook for deploy-gate. Before applying, create in namespace
+# deploy-gate: a Secret "deploy-gate-tls" (tls.crt, tls.key), a ConfigMap
+# "deploy-gate-policy" (policy.json) and a Secret "registry-config" (config.json,
+# a docker config that can read your images). Replace IMAGE and CA_BUNDLE.
+# Only namespaces labelled deploy-gate=enforce are checked.
+apiVersion: v1
+kind: Namespace
+metadata: {name: deploy-gate}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: deploy-gate, namespace: deploy-gate}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: deploy-gate}}
+  template:
+    metadata: {labels: {app: deploy-gate}}
+    spec:
+      containers:
+        - name: deploy-gate
+          image: IMAGE
+          imagePullPolicy: IfNotPresent
+          args: [serve, --policy=/policy/policy.json, --cert=/tls/tls.crt, --key=/tls/tls.key]
+          ports: [{containerPort: 8443}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8443, scheme: HTTPS}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: policy, mountPath: /policy, readOnly: true}
+            - {name: registry, mountPath: /docker, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tls, secret: {secretName: deploy-gate-tls}}
+        - {name: policy, configMap: {name: deploy-gate-policy}}
+        - {name: registry, secret: {secretName: registry-config}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: deploy-gate, namespace: deploy-gate}
+spec:
+  selector: {app: deploy-gate}
+  ports: [{port: 443, targetPort: 8443}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: {name: deploy-gate}
+webhooks:
+  - name: images.deploy-gate.dev
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    timeoutSeconds: 30
+    namespaceSelector:
+      matchLabels: {deploy-gate: enforce}
+    rules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+    clientConfig:
+      service: {name: deploy-gate, namespace: deploy-gate, path: /validate}
+      caBundle: CA_BUNDLE
