@@ -22,6 +22,9 @@ expect() { # name expected_exit cmd...
 }
 digest_of() { docker inspect --format '{{index .RepoDigests 0}}' "$1" | sed 's/.*@//'; }
 
+echo "##### tools"
+go version; cosign version 2>&1 | grep -iE "GitVersion" ; kind version; kubectl version --client 2>&1 | head -1
+
 echo "##### 0. unit tests and build"
 go test ./... || fail "unit tests"
 go build -o "$W/deploy-gate" . || { echo "build failed"; exit 1; }
