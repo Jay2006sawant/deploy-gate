@@ -1,4 +1,4 @@
 e2e-work/
 bin/
-deploy-gate
-*.log
+/deploy-gate
+/e2e.log
