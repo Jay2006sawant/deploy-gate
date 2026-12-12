@@ -79,6 +79,15 @@ try() {
   else fail "$name (exit $got, wanted $want, looking for '$pat')"; fi
 }
 
+# The Service can take a few seconds to route after the pod reports Ready, and the
+# webhook fails closed in that time. Wait until the API server can reach it.
+echo "waiting for the API server to reach the webhook"
+for i in $(seq 1 30); do
+  out=$(printf '%s\n' "$(podyaml probe "quay.io/probe/x@sha256:$(printf 'd%.0s' $(seq 64))")" | kubectl -n enforced apply --dry-run=server -f - 2>&1)
+  echo "$out" | grep -q "denied the request" && { echo "reachable after $i tries"; break; }
+  sleep 2
+done
+
 echo "##### 5. cases"
 try "signed pinned pod is admitted"          enforced 0 ""                          "$(podyaml good "$SIGNED")"
 try "pinned but unsigned pod is refused"     enforced 1 "deploy-gate refused"       "$(podyaml unsigned "$UNSIGNED")"
