@@ -2,7 +2,7 @@ name: ci
 on:
   push:
     branches: [main]
-    paths: ['**.go', 'go.mod', '.github/workflows/ci.yml']
+    paths: ['**/*.go', 'go.mod', '.github/workflows/ci.yml']
   pull_request:
 permissions: {}
 jobs:
