@@ -12,6 +12,14 @@ import (
 type fake struct {
 	ok     map[string]bool
 	called []string
+	atts   map[string][][]byte
+}
+
+func (f *fake) VerifyAttestation(_ context.Context, image, _, _, _ string) ([][]byte, string) {
+	if a := f.atts[image]; len(a) > 0 {
+		return a, ""
+	}
+	return nil, "no matching attestations"
 }
 
 func (f *fake) Verify(_ context.Context, image, _, _ string) (bool, string) {
@@ -140,5 +148,44 @@ func TestTemplateFails(t *testing.T) {
 func TestIsPinned(t *testing.T) {
 	if !IsPinned("a/b"+d) || IsPinned("a/b@sha256:abc") || IsPinned("a/b:latest") {
 		t.Fatal("IsPinned is wrong")
+	}
+}
+
+const withProv = `{"rules":[{"match":"ghcr.io/me/","identity_regexp":"^x$","issuer":"https://i","provenance":{"source_repo":"https://github.com/me/app","ref_regexp":"^refs/tags/v.*$"}}]}`
+
+func TestProvenancePass(t *testing.T) {
+	img := "ghcr.io/me/app@sha256:" + strings.Repeat("a", 64)
+	f := &fake{ok: map[string]bool{img: true}, atts: map[string][][]byte{
+		img: {stmt(policy.SLSAv1, strings.Repeat("a", 64), "https://github.com/me/app", "refs/tags/v1.2.3")}}}
+	rs := Run(context.Background(), refs(img), pol(t, withProv), f)
+	if status(rs, img) != Pass || rs[0].Checks[2].Name != "provenance" {
+		t.Fatalf("%+v", rs)
+	}
+}
+
+func TestProvenanceMissingFails(t *testing.T) {
+	img := "ghcr.io/me/app@sha256:" + strings.Repeat("a", 64)
+	f := &fake{ok: map[string]bool{img: true}}
+	rs := Run(context.Background(), refs(img), pol(t, withProv), f)
+	if status(rs, img) != Fail || !strings.Contains(rs[0].Checks[2].Detail, "no matching attestations") {
+		t.Fatalf("%+v", rs)
+	}
+}
+
+func TestProvenanceWrongRepoFails(t *testing.T) {
+	img := "ghcr.io/me/app@sha256:" + strings.Repeat("a", 64)
+	f := &fake{ok: map[string]bool{img: true}, atts: map[string][][]byte{
+		img: {stmt(policy.SLSAv1, strings.Repeat("a", 64), "https://github.com/evil/app", "refs/tags/v1")}}}
+	rs := Run(context.Background(), refs(img), pol(t, withProv), f)
+	if status(rs, img) != Fail {
+		t.Fatalf("%+v", rs)
+	}
+}
+
+func TestProvenanceSkippedWhenSignatureFails(t *testing.T) {
+	img := "ghcr.io/me/app@sha256:" + strings.Repeat("a", 64)
+	rs := Run(context.Background(), refs(img), pol(t, withProv), &fake{})
+	if rs[0].Checks[2].Status != Skipped {
+		t.Fatalf("%+v", rs[0].Checks)
 	}
 }

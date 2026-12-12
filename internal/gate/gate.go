@@ -33,9 +33,14 @@ type ImageResult struct {
 	Status    string   `json:"status"`
 }
 
-// Verifier checks that image was signed by the given identity.
+// Verifier checks signatures and attestations on an image.
 type Verifier interface {
+	// Verify checks that image was signed by the given identity.
 	Verify(ctx context.Context, image, identityRegexp, issuer string) (ok bool, detail string)
+	// VerifyAttestation returns the in-toto statements of the given predicate type
+	// that were signed by the given identity. It returns no statements, and a
+	// reason, when none could be verified.
+	VerifyAttestation(ctx context.Context, image, predicateType, identityRegexp, issuer string) (statements [][]byte, detail string)
 }
 
 var pinned = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
@@ -114,8 +119,28 @@ func checkImage(ctx context.Context, res *ImageResult, p *policy.Policy, v Verif
 		} else {
 			res.Checks = append(res.Checks, Check{"signature", Fail, detail})
 		}
+		if rule.Provenance != nil {
+			res.Checks = append(res.Checks, provenanceCheck(ctx, img, rule, ok, v))
+		}
 	}
 	res.Status = overall(res.Checks)
+}
+
+func provenanceCheck(ctx context.Context, img string, rule policy.Rule, signatureOK bool, v Verifier) Check {
+	if !IsPinned(img) {
+		return Check{"provenance", Skipped, "not checked because the reference is not pinned"}
+	}
+	if !signatureOK {
+		return Check{"provenance", Skipped, "not checked because the signature failed"}
+	}
+	sts, detail := v.VerifyAttestation(ctx, img, rule.Provenance.Type(), rule.IdentityRegexp, rule.Issuer)
+	if len(sts) == 0 {
+		return Check{"provenance", Fail, detail}
+	}
+	if ok, why := CheckProvenance(sts, img, *rule.Provenance); !ok {
+		return Check{"provenance", Fail, why}
+	}
+	return Check{"provenance", Pass, "built from the repository and ref the policy requires"}
 }
 
 func containsTemplate(s string) bool {

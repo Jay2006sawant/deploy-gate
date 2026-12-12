@@ -11,6 +11,10 @@ import (
 
 type allow struct{ ok bool }
 
+func (a allow) VerifyAttestation(context.Context, string, string, string, string) ([][]byte, string) {
+	return nil, "no matching attestations"
+}
+
 func (a allow) Verify(context.Context, string, string, string) (bool, string) {
 	if a.ok {
 		return true, ""
