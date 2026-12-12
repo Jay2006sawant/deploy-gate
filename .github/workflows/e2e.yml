@@ -2,7 +2,7 @@ name: e2e
 on:
   push:
     branches: [main]
-    paths: ['scripts/e2e.sh', 'scripts/e2e-provenance.sh', 'testdata/**', 'action.yml', '.github/workflows/e2e.yml', 'internal/**', 'main.go']
+    paths: ['scripts/e2e.sh', 'scripts/e2e-provenance.sh', 'scripts/e2e-webhook.sh', 'deploy/**', 'serve.go', 'testdata/**', 'action.yml', '.github/workflows/e2e.yml', 'internal/**', 'main.go']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -54,6 +54,12 @@ jobs:
         with:
           policy: e2e-work/policy-good.json
           paths: e2e-work/good
+      - name: Admission webhook on kind
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          scripts/e2e-webhook.sh 2>&1 | tee e2e-webhook.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -61,6 +67,7 @@ jobs:
           path: |
             e2e.log
             e2e-provenance.log
+            e2e-webhook.log
 
   report:
     needs: e2e

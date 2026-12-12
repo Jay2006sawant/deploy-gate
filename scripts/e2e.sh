@@ -36,6 +36,7 @@ docker build -q --build-arg VARIANT=unsigned --build-arg SOURCE="https://github.
 docker build -q --build-arg VARIANT=noprov --build-arg SOURCE="https://github.com/$GITHUB_REPOSITORY" -t "$IMG:noprov" testdata/demo >/dev/null && docker push -q "$IMG:noprov" >/dev/null
 SIGNED=$IMG@$(digest_of "$IMG:signed"); UNSIGNED=$IMG@$(digest_of "$IMG:unsigned"); NOPROV=$IMG@$(digest_of "$IMG:noprov")
 echo "$IMG" > "$W/image.name"; digest_of "$IMG:signed" > "$W/signed.digest"; echo "$SIGNED" > "$W/signed.ref"; echo "$NOPROV" > "$W/noprov.ref"
+echo "$UNSIGNED" > "$W/unsigned.ref"
 echo "signed image:   $SIGNED"; echo "unsigned image: $UNSIGNED"
 [ "$SIGNED" != "$UNSIGNED" ] || { echo "the two images have the same digest"; exit 1; }
 
