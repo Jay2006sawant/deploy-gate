@@ -1,0 +1,113 @@
+##### tools
+go version go1.22.12 linux/amd64
+GitVersion:    v3.1.5
+kind v0.33.0 go1.26.7 linux/amd64
+Client Version: v1.37.3
+##### 0. unit tests and build
+ok  	github.com/Jay2006sawant/deploy-gate	0.007s
+ok  	github.com/Jay2006sawant/deploy-gate/internal/extract	0.003s
+ok  	github.com/Jay2006sawant/deploy-gate/internal/gate	0.005s
+ok  	github.com/Jay2006sawant/deploy-gate/internal/policy	0.003s
+ok  	github.com/Jay2006sawant/deploy-gate/internal/report	0.002s
+##### 1. build and push two demo images
+signed image:   ghcr.io/jay2006sawant/deploy-gate-demo@sha256:4b2f30ba98771888b8ea7d950b420f730cac1ae63e100f3386d81c5a4b416e8c
+unsigned image: ghcr.io/jay2006sawant/deploy-gate-demo@sha256:31e1f2ea7dba6d9f430c45eca1b0993060a2ddfaf4cd05324b0a0b22b9b19a66
+##### 2. sign two of them, keyless
+Generating ephemeral keys...
+Signing artifact...
+Pushing signature to: ghcr.io/jay2006sawant/deploy-gate-demo
+Generating ephemeral keys...
+Signing artifact...
+Pushing signature to: ghcr.io/jay2006sawant/deploy-gate-demo
+##### 3. policies and manifests
+{"rules":[{"match":"ghcr.io/jay2006sawant/deploy-gate-demo","identity_regexp":"^https://github.com/Jay2006sawant/deploy-gate/\\.github/workflows/e2e\\.yml@.*$","issuer":"https://token.actions.githubusercontent.com"}]}
+##### 4. the gate, case by case
+=== signed + pinned + right identity passes (want exit 0)
+deploy-gate: 1 images, 1 passed, 0 allowed, 0 failed
+
+PASS    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:4b2f30ba98771888b8ea7d950b420f730cac1ae63e100f3386d81c5a4b416e8c
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/good/deploy.yaml:13
+        digest    pass: pinned by sha256 digest
+        signature pass: signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\.github/workflows/e2e\.yml@.*$
+exit=0
+PASS: signed + pinned + right identity passes
+=== tag-only reference is refused (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo:signed
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/tag/deploy.yaml:13
+        digest    fail: tag-only reference; pin the image by digest
+        signature skipped: not checked because the reference is not pinned
+exit=1
+PASS: tag-only reference is refused
+=== pinned but unsigned image is refused (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:31e1f2ea7dba6d9f430c45eca1b0993060a2ddfaf4cd05324b0a0b22b9b19a66
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/unsigned/deploy.yaml:13
+        digest    pass: pinned by sha256 digest
+        signature fail: Error: no signatures found | error during command execution: no signatures found
+exit=1
+PASS: pinned but unsigned image is refused
+=== signed image, wrong identity in policy (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    ghcr.io/jay2006sawant/deploy-gate-demo@sha256:4b2f30ba98771888b8ea7d950b420f730cac1ae63e100f3386d81c5a4b416e8c
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/good/deploy.yaml:13
+        digest    pass: pinned by sha256 digest
+        signature fail: Error: no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected SAN value to match regex "^https://github.com/someone-else/other/.*$", got "https://github.com/Jay2006sawant/deploy-gate/.github/workflows/e2e.yml@refs/heads/main" | error during command execution: no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected SAN value to match regex "^https://github.com/someone-else/other/.*$", got "https://github.com/Jay2006sawant/deploy-gate/.github/workflows/e2e.yml@refs/heads/main"
+exit=1
+PASS: signed image, wrong identity in policy
+=== image with no policy rule is refused (want exit 1)
+deploy-gate: 1 images, 0 passed, 0 allowed, 1 failed
+
+FAIL    quay.io/other/app@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+        found at /home/runner/work/deploy-gate/deploy-gate/e2e-work/unmanaged/deploy.yaml:13
+        digest    pass: pinned by sha256 digest
+        signature fail: no policy rule covers this image
+exit=1
+PASS: image with no policy rule is refused
+=== input with no images is not a pass (want exit 2)
+deploy-gate: no image references found; refusing to pass an empty input
+exit=2
+PASS: input with no images is not a pass
+--- json report for the signed image
+{
+  "images": [
+    {
+      "image": "ghcr.io/jay2006sawant/deploy-gate-demo@sha256:4b2f30ba98771888b8ea7d950b420f730cac1ae63e100f3386d81c5a4b416e8c",
+      "locations": [
+        "/home/runner/work/deploy-gate/deploy-gate/e2e-work/good/deploy.yaml:13"
+      ],
+      "checks": [
+        {
+          "name": "digest",
+          "status": "pass",
+          "detail": "pinned by sha256 digest"
+        },
+        {
+          "name": "signature",
+          "status": "pass",
+          "detail": "signed by an identity matching ^https://github.com/Jay2006sawant/deploy-gate/\\.github/workflows/e2e\\.yml@.*$"
+        }
+      ],
+      "status": "pass"
+    }
+  ],
+  "failed": false
+}
+##### 5. kind: apply only what the gate passes
+namespace/gate-demo created
+deployments after the three refused manifests: 0
+PASS: nothing from a refused manifest reached the cluster
+deployment.apps/demo created
+Waiting for deployment spec update to be observed...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "demo" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "demo" rollout to finish: 0 of 1 updated replicas are available...
+deployment "demo" successfully rolled out
+PASS: the passed manifest rolled out
+NAME                    READY   STATUS    RESTARTS   AGE   IP           NODE                 NOMINATED NODE   READINESS GATES
+demo-7c7786cb59-lm49l   1/1     Running   0          13s   10.244.0.4   gate-control-plane   <none>           <none>
+##### summary
+failures: 0
