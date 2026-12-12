@@ -1,0 +1,11 @@
+{
+  "require_digest": true,
+  "rules": [
+    {
+      "match": "ghcr.io/YOUR-ORG/",
+      "identity_regexp": "^https://github.com/YOUR-ORG/YOUR-REPO/\\.github/workflows/release\\.yml@refs/tags/.*$",
+      "issuer": "https://token.actions.githubusercontent.com"
+    }
+  ],
+  "allow_unsigned": []
+}
